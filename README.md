@@ -2,7 +2,7 @@
 
 <img src="src/assets/pocketpal-dark-v2.png" alt="PocketPal AI logo" width="120" />
 
-# PocketPal AI
+# PLOIT_AI
 
 **A private AI assistant that runs entirely on your phone.**
 
