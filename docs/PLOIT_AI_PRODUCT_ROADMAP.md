@@ -266,3 +266,25 @@ This confirms a context-capacity exhaustion symptom in the UI. It does not, by i
 - The screenshot's 100% context-full state is reproducible in a test and the recovery action is verified.
 
 **Priority:** P0 — investigate and fix before the first public PLOIT AI release.
+
+
+## 9. Upstream PocketPal user-report research (2026-12-28)
+
+Public upstream reports confirm this is a known, recurring PocketPal limitation—not an isolated symptom from the user's screenshot.
+
+### Relevant upstream reports and implementation
+- [Issue #371 — “Completion failed: Context is full”](https://github.com/a-ghorbani/pocketpal-ai/issues/371): opened 2025-07-11, closed 2026-11-10. Users reported failure after only a few messages across Android and iOS, including Gemma 3 and other models. Some reports said changing context size helped; others reported the issue persisted across models/settings. The maintainer bot explicitly closed it because v1.15.2 added a context-full banner with “increase context” or “new chat” recovery; it points to #882 for automatic trimming. This closure does NOT mean automatic long-chat compaction was implemented.
+- [PR #763 — context-limit warning and recovery](https://github.com/a-ghorbani/pocketpal-ai/pull/763): merged 2026-06-06. Adds near/full context banner, fullness meter, device-memory-aware context-size slider, model reload and New-chat recovery. It does not summarize/compact old messages automatically.
+- [Issue #882 — automatic chat compaction](https://github.com/a-ghorbani/pocketpal-ai/issues/882): opened 2026-08-28 and still open at the time of this audit. It requests automatic summarization/compaction around 95%, manual /compact-style action, and preservation of recent messages/key facts. The issue notes the summarization pass itself costs local inference time when using the currently loaded model.
+- [Issue #401 — document attachments with RAG when context is exceeded](https://github.com/a-ghorbani/pocketpal-ai/issues/401): open feature request for retrieval of relevant document sections beyond the context window; useful future direction, not a general chat compaction implementation.
+- [Issue #409 — models ignore configured context size](https://github.com/a-ghorbani/pocketpal-ai/issues/409): reports inconsistent context-size behavior, especially across model families.
+
+### Important upstream code finding
+A commit [790dfdd](https://github.com/a-ghorbani/pocketpal-ai/commit/790dfddd315449d3998e43e34944f78b843108c1) added ctx_shift: true to llama context initialization as a proposed fix for #371. However, the currently inspected upstream main and KHAN-X/PLOIT_AI main both resolve to the same commit d27b1653ef8a6e254bbe2c9cbc35f228ee683ea6, and the current src/store/ModelStore.ts initialization block does not contain ctx_shift. Therefore, do not blindly cherry-pick 790dfdd or assume it is part of current main. Investigate the commit's history, llama.rn version/API and why the parameter is absent before deciding whether context shifting is supported and safe in the current engine.
+
+### PLOIT AI decision
+Treat this as two separate workstreams:
+1. Immediate reliability: verify model-specific context configuration, prompt token accounting, context-full recovery, and supported llama.cpp context-shift behavior. Do not simply raise context size or enable an unverified native option.
+2. ChatGPT-like continuity: implement full transcript persistence plus automatic rolling summarization/compaction and relevant-history retrieval. Preserve original messages for display/export; send a bounded, model-valid prompt to inference.
+
+The current fork already contains the upstream context-full warning/recovery UI from PR #763, but it does not yet satisfy the product requirement for long-running chats with automatic compaction. This is now confirmed P0.
