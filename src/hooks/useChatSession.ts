@@ -177,7 +177,7 @@ const prepareCompletion = async ({
   // Compact only the prompt sent to the local model. WatermelonDB retains the
   // complete transcript; no user-visible messages are deleted.
   const localContext = modelStore.context;
-  const contextLimit = modelStore.activeModelCaps.effectiveContextLength;
+  const contextLimit = modelStore.activeModelCaps.effectiveContextLength ?? 0;
   if (localContext && contextLimit > 0) {
     try {
       const compaction = await compactMessagesForContext(
@@ -185,7 +185,7 @@ const prepareCompletion = async ({
         contextLimit,
         async candidate => {
           const formatted = await localContext.getFormattedChat(
-            candidate,
+            candidate as Parameters<typeof localContext.getFormattedChat>[0],
             undefined,
             {
               jinja: true,
