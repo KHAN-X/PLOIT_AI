@@ -175,3 +175,54 @@ These decisions should be resolved before irreversible store/native changes:
 ## 7. Current audit limitations
 
 This is a first-pass inspection of selected source files and configuration. It is not yet a complete source-code review, a successful local build, a security audit, a dependency vulnerability scan, or a reproduced diagnosis of the user's chat issue. Those are explicit M0 tasks.
+
+
+## 8. User-reported long-chat failure — evidence and engineering plan
+
+### User evidence
+A user-provided iPhone screenshot shows a conversation using the local model **Ternary Bonsai 2 4B**. After only a few large messages, the UI reports “The conversation ran out of room” at 100% and offers “More room”, “New chat” and “Dismiss”. This is the first confirmed reproduction description; exact model file/revision, actual context setting and device memory are not yet captured.
+
+### Code-path findings from the current main branch
+- `src/utils/contextInitParamsVersions.ts` sets the default `n_ctx` to **2048** in both `createContextInitParams` and `createDefaultContextInitParams`.
+- `src/hooks/useChatSession.ts` builds each request from the entire `currentSessionMessages` array using `convertToChatMessages`, then appends the new user message and system prompts. There is no visible rolling-history/token-budget compaction step in this request assembly path.
+- The same hook recognizes native “Context is full” errors and reports the full-context banner. This matches the screenshot.
+- `src/utils/completionSettingsVersions.ts` defaults `n_predict` to -1 (unlimited output), but this is a generation limit, not the context-window size.
+- `src/services/agent/AgentRunner.ts` has `DEFAULT_MAX_TURNS = 5`; this caps tool-use iterations within one assistant response and is not the user's chat message limit.
+- `src/store/ChatSessionStore.ts` persists messages and lazy-loads a session's messages when it is opened. This supports the conclusion that the immediate screenshot is a context-window exhaustion issue, not evidence of a hard 2–3-message database limit.
+- The error-handling comment in `useChatSession.ts` explicitly says prompt-processing overflow occurs with `ctx_shift` off (llama.rn default). We must verify the actual runtime context parameters before relying on automatic context shifting.
+
+### Diagnosis
+The strongest code-supported explanation is a small default local context (2048 tokens) combined with sending the full converted conversation history on every request. Large code blocks consume that budget quickly. The screenshot does not prove the model's actual loaded context length; a user-selected setting, model capability or persisted context configuration may differ.
+
+### Required fix — do not simply raise n_ctx globally
+Increasing context length can significantly increase KV-cache memory and may cause out-of-memory crashes on phones. The fix must be device- and model-aware.
+
+Implementation sequence:
+1. Capture active model canonical ID/revision, loaded `effectiveContextLength`, context init parameters, device memory tier, and a sanitized token-usage snapshot (never log prompt contents).
+2. Reproduce with the user's model and a controlled test fixture containing 2–3 long turns; record the exact overflow path.
+3. Add a context-budget planner before request submission. Budget system prompts, tool schemas, multimodal payload cost, reserved output tokens and a safety margin.
+4. Preserve the full original conversation in WatermelonDB. Build a separate bounded inference context from: system instructions + a rolling summary of older turns + the most recent complete turns + the current user message.
+5. Summarize only complete old conversational turns. Preserve tool-call / tool-result pairs, image references, system instructions, and user-authored facts. Never cut JSON/tool-call payloads or split a turn in the middle.
+6. Persist summary state/version per conversation, support regeneration after edits/deletes, and provide a transparent “conversation memory” control so users can inspect/reset the summary.
+7. Add a recovery flow when a single current message is itself too large: explain the limit, preserve the draft, offer a larger safe context only if memory estimation approves, or offer a compact/retry action.
+8. Test on both iOS and Android across multiple device-memory tiers and model context sizes. Verify no data loss after app restart, model switch, edit/regenerate, interrupted generation, tool calls and multimodal messages.
+
+### Acceptance criteria
+- A chat can contain 50+ stored turns without losing earlier messages.
+- The request builder never exceeds the computed safe prompt budget.
+- Recent turns remain verbatim; older turns are represented by a versioned summary when needed.
+- No dangling tool call or missing tool result is introduced by compaction.
+- The user's unsent draft and original history survive context-full recovery.
+- Context sizing is constrained by measured device memory; no unsafe global n_ctx increase.
+- Unit tests cover short chats, long text/code messages, tool loops, image turns, edits/deletes, summary refresh, and context overflow.
+- iOS and Android real-device validation is recorded before release.
+
+### Files to inspect/change during implementation
+- `src/hooks/useChatSession.ts` — request construction and preflight budget hook.
+- `src/utils/chat.ts` — conversion and safe turn grouping.
+- `src/utils/contextInitParamsVersions.ts` — context defaults/migrations only after memory benchmarks.
+- `src/store/ChatSessionStore.ts` and `src/repositories/ChatSessionRepository.ts` — persisted conversation summary metadata and edit/delete invalidation.
+- `src/database/schema.ts` / `src/database/migrations.ts` — only if persisted summary columns/tables are needed.
+- Related tests under `src/hooks/__tests__`, `src/utils/__tests__`, and repository tests.
+
+**Status:** Root cause strongly narrowed to prompt context exhaustion; no production code fix has been committed yet. The fix remains a P0 engineering task pending runtime reproduction, token-budget design and device-memory validation.
