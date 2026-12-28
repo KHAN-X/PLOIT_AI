@@ -56,9 +56,7 @@ function makeExtractiveSummary(messages: ContextWindowMessage[]): string {
  * prompt. Older groups are represented by a bounded extractive note. Message
  * rows in the database are never deleted or modified.
  */
-export async function compactMessagesForContext<
-  T extends ContextWindowMessage,
->(
+export async function compactMessagesForContext<T extends ContextWindowMessage>(
   input: T[],
   contextLimit: number,
   formatAndCount: (messages: T[]) => Promise<number>,
@@ -95,7 +93,9 @@ export async function compactMessagesForContext<
   let finalTokenCount = originalTokenCount;
 
   while (keptGroups.length > 1) {
-    const removed = groups.slice(0, groups.length - keptGroups.length + 1).flat();
+    const removed = groups
+      .slice(0, groups.length - keptGroups.length + 1)
+      .flat();
     keptGroups = keptGroups.slice(1);
     summarizedMessages = removed.length;
 
