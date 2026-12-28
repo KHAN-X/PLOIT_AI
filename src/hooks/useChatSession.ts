@@ -190,7 +190,8 @@ const prepareCompletion = async ({
             {
               jinja: true,
               tools: sessionCompletionSettings?.tools,
-              enable_thinking: (sessionCompletionSettings as CompletionParams)?.enable_thinking,
+              enable_thinking:
+                (sessionCompletionSettings as CompletionParams)?.enable_thinking,
             },
           );
           const tokenized = await localContext.tokenize(
