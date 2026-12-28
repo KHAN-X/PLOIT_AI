@@ -29,7 +29,10 @@ function textOf(message: ContextWindowMessage): string {
   return '';
 }
 
-function makeExtractiveSummary(messages: ContextWindowMessage[]): string {
+function makeExtractiveSummary(
+  messages: ContextWindowMessage[],
+  maxChars: number,
+): string {
   const excerpts = messages
     .map(message => {
       const text = textOf(message).replace(/\s+/g, ' ').trim();
@@ -37,16 +40,16 @@ function makeExtractiveSummary(messages: ContextWindowMessage[]): string {
         return '';
       }
       const role = message.role === 'user' ? 'User' : 'Assistant';
-      const excerpt = text.length > 240 ? `${text.slice(0, 237)}...` : text;
+      const excerpt = text.length > 100 ? `${text.slice(0, 97)}...` : text;
       return `${role}: ${excerpt}`;
     })
     .filter(Boolean);
 
   // Keep the most recent excerpts from the removed portion. The original
   // transcript remains persisted and visible; this is only a prompt-side note.
-  let summary = excerpts.slice(-8).join('\n');
-  if (summary.length > 1800) {
-    summary = summary.slice(-1800);
+  let summary = excerpts.slice(-4).join('\n');
+  if (summary.length > maxChars) {
+    summary = summary.slice(-maxChars);
   }
   return summary;
 }
@@ -99,7 +102,10 @@ export async function compactMessagesForContext<T extends ContextWindowMessage>(
     keptGroups = keptGroups.slice(1);
     summarizedMessages = removed.length;
 
-    const summary = makeExtractiveSummary(removed);
+    const summary = makeExtractiveSummary(
+      removed,
+      Math.max(120, Math.floor(contextLimit * 0.2)),
+    );
     const summaryMessage = {
       role: 'system',
       content:
