@@ -5868,9 +5868,9 @@ describe('ModelStore', () => {
       await modelStore.initContext(basicModel);
 
       expect(Object.keys(modelStore.activeContextSettings!).sort()).toEqual([
-        'ctx_shift',
         'cache_type_k',
         'cache_type_v',
+        'ctx_shift',
         'devices',
         'flash_attn_type',
         'image_max_tokens',
