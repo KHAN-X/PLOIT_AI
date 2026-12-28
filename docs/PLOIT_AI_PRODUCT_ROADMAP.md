@@ -1,0 +1,177 @@
+# PLOIT AI — Product Vision & Development Roadmap
+
+**Status:** Draft v1 — based on a first-pass repository audit  
+**Target platforms:** iOS and Android  
+**Product direction:** Local-first AI assistant, with a future premium Agentic Mode
+
+## 1. Product vision
+
+PLOIT AI will become an independent mobile AI product built on the existing PocketPal AI codebase. The product must have its own user experience, identity, model catalogue, release process and feature roadmap.
+
+Core principles:
+- Local-first inference: run supported models on the user's device whenever possible.
+- Privacy by design: explain clearly whenever a feature sends data off-device.
+- Device-aware performance: select safe model/context defaults based on available memory, thermal state and hardware capabilities.
+- Durable conversations: preserve full chat history while managing the smaller context window sent to a model.
+- Extensible architecture: add capabilities without creating parallel stores or fragile feature-specific systems.
+- Cross-platform parity: define and test expected behavior on both iOS and Android.
+- Honest model provenance: customize user-facing display labels, but retain source, author, model ID, revision and license metadata internally. Preserve any attribution required by the model's license.
+
+## 2. First-pass repository findings
+
+The repository already contains substantial capabilities. The first strategy should be to audit, retain and improve these capabilities—not rewrite the inference stack without evidence.
+
+### Existing foundations observed
+- React Native 0.87.1, React 19.2.3, TypeScript 5.9.3.
+- Local GGUF inference through llama.rn / llama.cpp.
+- Device rules, memory estimation, model loading/release and hardware acceleration paths.
+- Hugging Face model discovery and downloads.
+- WatermelonDB / SQLite persistence for chat sessions and messages.
+- Lazy loading of chat messages when opening a session.
+- AgentRunner and a tool/talent execution loop.
+- On-device voice input via whisper.rn, text-to-speech integrations, and multimodal/vision-related dependencies.
+- CI scripts for lint, typecheck, unit tests and Android build/payload checks.
+
+### Confirmed PLOIT branding gaps
+The current app still contains PocketPal identifiers in user-facing and platform configuration:
+- app.json: name and displayName are PocketPal.
+- package.json: package name is PocketPal.
+- Android: app label is PocketPal; applicationId is com.pocketpalai; Gradle root project is PocketPal.
+- iOS: CFBundleDisplayName is PocketPal; URL scheme is pocketpal; Xcode target/workspace naming remains PocketPal.
+- iOS launch storyboard visibly contains “PocketPal” and “LLM Ventures”.
+- Database name is pocketpalai.
+- README contains PocketPal website, store links, upstream badges and PocketPal feature descriptions.
+- Existing app icon assets are PocketPal assets.
+
+Do not change application IDs or URL schemes until the product's distribution strategy is confirmed. If this is a new store listing, choose new stable identifiers before first public release. If an existing listing must be updated, changing identifiers can break app updates and deep links.
+
+### Chat behavior: important distinction
+The database schema stores chat sessions and messages; the session store lazy-loads messages when a conversation is opened. Therefore, the observed code does not establish that the database imposes a small fixed number of chat turns.
+
+The model context is a separate limit. The current default context configuration sets n_ctx to 2048, and the code already contains context-full snapshots and warning/banner state. The AgentRunner's default maxTurns=5 limits tool-use iterations within one assistant response; it is not a five-message conversation limit.
+
+The reported “one chat cannot handle many conversations” issue must be reproduced and traced through message selection, prompt construction, token budgeting, model context capacity, persistence and UI rendering before changing it. The desired design is full durable history + explicit context-window management (recent turns, summaries, optional retrieval), not sending every historical token to every model call.
+
+### Legal / attribution constraint
+The repository's LICENSE is MIT and requires the copyright notice and permission notice to remain in copies or substantial portions of the software. Do not remove required open-source notices. Hiding model author names in the normal catalogue UI must not erase internal provenance or license-required attribution.
+
+### CI observation
+A previously inspected workflow run passed the build-and-test and Android jobs, while the iOS job was cancelled. This is not proof of an iOS source-code failure. Re-run and diagnose iOS CI on a controlled branch before release claims.
+
+## 3. Development rules
+
+1. Work from a feature branch based on the latest main.
+2. One logical change per branch / pull request.
+3. Never commit unreviewed experiments directly to main.
+4. Before PR: run `yarn lint`, `yarn typecheck`, and `yarn test`.
+5. Verify each change on at least one real device or simulator/emulator; cross-platform-impacting changes must be checked on both platforms before release.
+6. For visible UI changes, attach screenshots or a recording to the PR.
+7. Preserve existing user data and write database migrations for schema changes.
+8. Keep secrets out of source control. Treat all build-time environment variables as shipped in the app bundle unless they are explicitly server-side secrets.
+9. Maintain a feature inventory: retain, redesign, replace or remove each inherited feature with a reason.
+10. Do not claim tests or security reviews that were not actually run.
+
+## 4. Roadmap and acceptance criteria
+
+### M0 — Audit and product decisions (now)
+- [ ] Complete source tree and architecture inventory.
+- [ ] Map screens, navigation, stores, repositories, services and native modules.
+- [ ] Trace chat send/replay/context construction and reproduce the long-chat issue.
+- [ ] Trace model metadata from Hugging Face/local file to every user-facing model surface.
+- [ ] Inventory all PocketPal branding, URLs, IDs, native targets, permissions and signing configuration.
+- [ ] Review licenses and notices for the app and bundled/downloaded model catalogue.
+- [ ] Establish baseline lint, typecheck, unit-test, Android build and iOS build results.
+- [ ] Record inherited features as keep / redesign / replace / remove.
+- **Exit:** an evidence-backed architecture map, bug reproduction, risk register and prioritized backlog.
+
+### M1 — PLOIT identity and app shell
+- [ ] Finalize product name treatment, logo, icon, typography, color tokens and design system.
+- [ ] Replace user-visible PocketPal branding in app name, splash, onboarding, navigation, settings and about screens.
+- [ ] Replace public links, support links, README and release metadata with PLOIT-owned destinations when available.
+- [ ] Decide Android applicationId, iOS bundle identifier, URL scheme and package/target naming before public release.
+- [ ] Replace legacy database name only through a tested migration/compatibility plan; do not strand existing local data.
+- **Exit:** clean first-launch experience with no unintended PocketPal/LLM Ventures UI branding; both platforms install and launch.
+
+### M2 — Reliable conversation core
+- [ ] Reproduce and fix the reported short-chat / turn-limit behavior.
+- [ ] Preserve complete conversation history in local storage.
+- [ ] Add token-aware context budgeting based on the active model's actual context capacity.
+- [ ] Add rolling summaries / compacted history with user-visible controls and safe fallbacks.
+- [ ] Preserve system prompts, tool-call pairs, multimodal attachments and message ordering during compaction.
+- [ ] Add tests for 1, 10, 25, 50+ turn conversations, app restart, model switch, interrupted generation and context overflow.
+- [ ] Ensure context-full errors explain what happened and offer a recovery path.
+- [ ] Verify chat export/import and database migration compatibility.
+- **Exit:** long chats remain readable and durable; the model receives valid, bounded context without orphaned tool calls or silent history loss.
+
+### M3 — Model catalogue and identity layer
+- [ ] Define a PLOIT display-name policy and optional curated model catalogue.
+- [ ] Separate displayName from canonical model ID, repository, author, revision, quantization and license.
+- [ ] Hide author/source labels in ordinary catalogue surfaces where appropriate, while retaining provenance in model details/legal information.
+- [ ] Add curated recommendations by device tier, RAM headroom, model size, context size and supported capabilities.
+- [ ] Improve download resume, checksum/integrity verification, cancellation, storage cleanup and failure recovery.
+- [ ] Test local file imports and Hugging Face model discovery.
+- **Exit:** model identity is consistent across catalogue, downloaded list, active model, chat header, logs and export; provenance remains recoverable.
+
+### M4 — On-device engine and device safety
+- [ ] Benchmark representative low-, mid- and high-memory iPhones and Android devices.
+- [ ] Validate memory estimates against real peak resident memory for model load, prompt processing and generation.
+- [ ] Set safe context, batch, thread and GPU-offload defaults per device class.
+- [ ] Handle low-memory warnings, OS memory pressure, thermal throttling, backgrounding and interrupted loads.
+- [ ] Test CPU fallback and supported GPU/NPU paths without assuming every chipset exposes the same backend.
+- [ ] Add performance telemetry that is opt-in and excludes prompts and conversation content.
+- **Exit:** documented device support tiers and stable inference behavior under memory pressure.
+
+### M5 — PLOIT assistant experience
+- [ ] Improve onboarding and first-model success path.
+- [ ] Chat UX: edit, regenerate, stop, copy, search, pin, rename, delete and export.
+- [ ] Voice input and spoken responses with clear local/remote processing disclosures.
+- [ ] Document and image input with capability checks and clear unsupported-model messaging.
+- [ ] Personal memory with explicit user controls, inspect/edit/delete and local-first storage.
+- [ ] Accessibility, localization quality and Bengali-first experience.
+- **Exit:** coherent core assistant experience with clear privacy and capability boundaries.
+
+### M6 — Agentic Mode (future premium)
+- [ ] Define agent product scope separately from ordinary chat.
+- [ ] Build a permissioned tool registry and explicit approval gates for sensitive actions.
+- [ ] Add task planning, bounded execution, cancellation, progress, retries and audit history.
+- [ ] Add sandboxing / allowlists and prevent untrusted model output from directly invoking privileged operations.
+- [ ] Decide which tasks run fully on-device and which require a remote service.
+- [ ] Design subscription, entitlements, usage limits, restore purchases and graceful offline behavior.
+- **Exit:** users can understand and approve what an agent will do; tasks are bounded, auditable and safely cancellable.
+
+### M7 — Security, privacy and release readiness
+- [ ] Threat-model local files, imported models, prompt injection, tool execution, deep links and remote endpoints.
+- [ ] Audit permissions, secrets, network calls, analytics, crash reports and third-party SDK behavior.
+- [ ] Review dependency vulnerabilities and licenses.
+- [ ] Add regression, migration, device matrix and release smoke tests.
+- [ ] Prepare privacy disclosures, store screenshots, support channel, release notes and incident response process.
+- **Exit:** reproducible release builds, tested data migration, documented privacy behavior and store submission readiness.
+
+## 5. Priority order for the first release
+
+P0:
+1. M0 audit and establish reproducible builds.
+2. M1 essential PLOIT branding and stable app identity.
+3. M2 reliable chat history and context handling.
+4. M3 model catalogue identity and download reliability.
+5. M4 safe local inference on supported iOS and Android devices.
+
+P1:
+- Onboarding polish, voice, image/document workflows, accessibility, memory, chat search/export.
+
+Future:
+- Premium Agentic Mode, advanced multi-agent workflows and subscription monetization.
+
+## 6. Open product decisions
+
+These decisions should be resolved before irreversible store/native changes:
+- Is the first public PLOIT release a brand-new App Store / Play Store listing, or an update to an existing PocketPal-derived listing?
+- Which minimum iOS and Android versions will be supported?
+- Is the first release fully offline/local-only, or will optional remote model endpoints remain?
+- Will the initial model catalogue be curated by PLOIT, allow arbitrary Hugging Face search, or support both?
+- Which model licenses and attribution requirements are acceptable for the catalogue?
+- Which features are free at launch, and what exactly belongs in future Agentic Mode?
+
+## 7. Current audit limitations
+
+This is a first-pass inspection of selected source files and configuration. It is not yet a complete source-code review, a successful local build, a security audit, a dependency vulnerability scan, or a reproduced diagnosis of the user's chat issue. Those are explicit M0 tasks.
