@@ -55,7 +55,11 @@ describe('compactMessagesForContext', () => {
     expect(result.messages[0]).toEqual(messages[0]);
     expect(result.messages[result.messages.length - 2]).toEqual(messages[5]);
     expect(result.messages[result.messages.length - 1]).toEqual(messages[6]);
-    expect(result.messages.some(message => message.content.includes('Earlier conversation notes'))).toBe(true);
+    expect(
+      result.messages.some(message =>
+        message.content.includes('Earlier conversation notes'),
+      ),
+    ).toBe(true);
     expect(messages[1].content).toContain('old question');
     expect(result.summarizedMessages).toBeGreaterThan(0);
   });
@@ -77,7 +81,10 @@ describe('compactMessagesForContext', () => {
   });
 
   it('keeps tool calls and their tool responses together within a turn group', async () => {
-    const toolCall = {id: 'call-1', function: {name: 'lookup', arguments: '{}'}};
+    const toolCall = {
+      id: 'call-1',
+      function: {name: 'lookup', arguments: '{}'},
+    };
     const messages: TestMessage[] = [
       {role: 'system', content: 'System'},
       {role: 'user', content: 'Old request '.repeat(20)},
@@ -94,7 +101,9 @@ describe('compactMessagesForContext', () => {
     );
 
     const remainingCall = result.messages.find(message => message.tool_calls);
-    const remainingTool = result.messages.find(message => message.role === 'tool');
+    const remainingTool = result.messages.find(
+      message => message.role === 'tool',
+    );
     expect(Boolean(remainingCall)).toBe(Boolean(remainingTool));
   });
 });
