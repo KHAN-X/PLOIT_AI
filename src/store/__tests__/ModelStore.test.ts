@@ -5868,6 +5868,7 @@ describe('ModelStore', () => {
       await modelStore.initContext(basicModel);
 
       expect(Object.keys(modelStore.activeContextSettings!).sort()).toEqual([
+        'ctx_shift',
         'cache_type_k',
         'cache_type_v',
         'devices',
