@@ -4,11 +4,6 @@ export type ContextWindowMessage = {
   tool_calls?: unknown[];
 };
 
-type FormattedPrompt = {
-  prompt?: string;
-  media_paths?: string[];
-};
-
 export type ContextCompactionResult<T extends ContextWindowMessage> = {
   messages: T[];
   originalTokenCount: number;
