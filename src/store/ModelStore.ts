@@ -693,6 +693,9 @@ class ModelStore {
       n_parallel: this.contextInitParams.n_parallel ?? 1, // NEW (1 for blocking mode only)
       use_mlock: this.contextInitParams.use_mlock,
       use_mmap: effectiveUseMmap,
+      // Let llama.cpp shift the active context when it fills during generation.
+      // Full transcript persistence and semantic compaction are separate layers.
+      ctx_shift: true,
       no_extra_bufts: this.contextInitParams.no_extra_bufts,
       lazy_mode: LOAD_LAZY_MODE,
       state_cache_budget_mb: stateCacheBudgetMb(this.deviceTier),
