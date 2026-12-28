@@ -2,7 +2,6 @@ export type ContextWindowMessage = {
   role: string;
   content?: unknown;
   tool_calls?: unknown[];
-  [key: string]: unknown;
 };
 
 type FormattedPrompt = {
