@@ -53,8 +53,8 @@ describe('compactMessagesForContext', () => {
 
     expect(result.compacted).toBe(true);
     expect(result.messages[0]).toEqual(messages[0]);
-    expect(result.messages.at(-2)).toEqual(messages[5]);
-    expect(result.messages.at(-1)).toEqual(messages[6]);
+    expect(result.messages[result.messages.length - 2]).toEqual(messages[5]);
+    expect(result.messages[result.messages.length - 1]).toEqual(messages[6]);
     expect(result.messages.some(message => message.content.includes('Earlier conversation notes'))).toBe(true);
     expect(messages[1].content).toContain('old question');
     expect(result.summarizedMessages).toBeGreaterThan(0);
