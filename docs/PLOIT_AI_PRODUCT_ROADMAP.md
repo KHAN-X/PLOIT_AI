@@ -288,3 +288,22 @@ Treat this as two separate workstreams:
 2. ChatGPT-like continuity: implement full transcript persistence plus automatic rolling summarization/compaction and relevant-history retrieval. Preserve original messages for display/export; send a bounded, model-valid prompt to inference.
 
 The current fork already contains the upstream context-full warning/recovery UI from PR #763, but it does not yet satisfy the product requirement for long-running chats with automatic compaction. This is now confirmed P0.
+
+
+## 10. First implementation step — llama.cpp context shifting
+
+A dedicated implementation branch `feature/long-chat-context` was created from current `main`. In `src/store/ModelStore.ts`, `getEffectiveContextInitParams()` now passes `ctx_shift: true` to `initLlama` context parameters. This matches the llama.rn 0.13.0-rc.11 `ContextParams` type, which explicitly supports `ctx_shift?: boolean`; its documentation says it enables context shifting when prompts exceed context size and works with `n_keep` to preserve an initial prompt prefix.
+
+Commit: `7b0e6392767e460c37b07d04a5ef72aa3406616d`.
+
+Important limitation: this is an initial native-engine safeguard, not full ChatGPT-like memory/compaction. It cannot be assumed to solve an overlong prompt that is already larger than n_ctx before generation begins. It may discard older tokens from the active native context, and by itself it does not create summaries or retrieve older facts. The full transcript remains persisted in WatermelonDB. Do not claim long-chat support complete until device tests confirm behavior.
+
+### Verification still required
+- [ ] Run `yarn lint`, `yarn typecheck`, and `yarn test` in a complete checkout.
+- [ ] Verify the exact `llama.rn` 0.13.0-rc.11 native implementation and Android/iOS behavior for `ctx_shift`.
+- [ ] Confirm `n_keep` preserves the system prompt/template prefix correctly for this app's assembled messages.
+- [ ] Test generation-time overflow separately from prompt-prefill overflow.
+- [ ] Test on a real iPhone and Android device for stability, quality degradation and RAM pressure.
+- [ ] Add tests for long Bengali, English, code, tool calls, multimodal turns, app restart and multiple context shifts.
+
+The GitHub connector did not return a push workflow run for this commit; no CI result is claimed here.
