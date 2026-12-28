@@ -47,7 +47,7 @@ describe('compactMessagesForContext', () => {
 
     const result = await compactMessagesForContext(
       messages,
-      150,
+      300,
       countCharacters,
     );
 
@@ -96,7 +96,7 @@ describe('compactMessagesForContext', () => {
 
     const result = await compactMessagesForContext(
       messages,
-      120,
+      300,
       countCharacters,
     );
 
