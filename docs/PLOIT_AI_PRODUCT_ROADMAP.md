@@ -226,3 +226,43 @@ Implementation sequence:
 - Related tests under `src/hooks/__tests__`, `src/utils/__tests__`, and repository tests.
 
 **Status:** Root cause strongly narrowed to prompt context exhaustion; no production code fix has been committed yet. The fix remains a P0 engineering task pending runtime reproduction, token-budget design and device-memory validation.
+
+
+## 8. User-reported long-chat issue — screenshot evidence (2026-12-28)
+
+The user reports that only 2–3 large messages can be exchanged before the chat is blocked. The supplied iPhone screenshot shows:
+- “The conversation ran out of room. Start a new chat or increase the context size.”
+- Context usage displayed at 100%.
+- Actions offered: “More room”, “New chat”, “Dismiss”.
+- The active model label shown in the screenshot is “Ternary Bonsai 2 4B”.
+
+This confirms a context-capacity exhaustion symptom in the UI. It does not, by itself, prove whether the root cause is the configured context size, prompt/template overhead, token counting mismatch, duplicated system/history content, a large code block, or incorrect context-reset behavior.
+
+### Required investigation
+1. Reproduce on the same model if available, recording the exact model file/revision, quantization, configured context size, app version and device.
+2. Trace the complete path from composer submit -> message persistence -> prompt/message serialization -> tokenizer/token estimate -> context capacity check -> inference call -> context-full UI.
+3. Compare estimated prompt tokens with llama.cpp tokenizer / inference-reported prompt tokens. Do not rely on character count.
+4. Inspect whether system prompt, chat template, tool definitions, reasoning content, attachments or previous assistant output are duplicated or included unnecessarily.
+5. Check whether the context is incorrectly retained across turns or a KV/context cache is not updated/reset as intended.
+6. Confirm whether “More room” actually increases n_ctx, whether the selected model/context combination supports it, and whether memory headroom is checked before allocating.
+7. Add regression fixtures for long Bengali and English messages, large code blocks, alternating long user/assistant turns, tool calls, model changes, app restart and context-full recovery.
+
+### Target design
+- Persist the complete transcript locally; never silently delete old messages.
+- Keep a model-specific context budget that includes system prompt, chat template, tool schemas, attachments and output reserve.
+- Build a compact prompt from: system instructions + relevant conversation summary + retrieved older turns when useful + recent verbatim turns + current user message.
+- Summarize older turns only when needed; preserve names, decisions, constraints, unresolved tasks and important facts. Keep original messages available to the user.
+- Use token-aware truncation/compaction at message boundaries; never cut serialized tool-call/result pairs in half.
+- Provide a user-visible context status and recovery controls: compact history, increase context if device-safe, switch to a smaller model, or start a new chat while retaining the previous transcript.
+- Treat context size as model- and device-dependent. A larger n_ctx consumes additional memory and may reduce performance or cause OS termination; do not simply set an arbitrarily huge value.
+- Do not promise literally unlimited model context. The product goal is long-running conversations with durable full history and transparent context management.
+
+### Acceptance criteria
+- A long chat with at least 25 substantial turns can continue through multiple compaction cycles without losing the visible transcript.
+- Bengali, English and code-heavy conversations are covered by automated regression tests.
+- After app restart, all messages remain available and the conversation can continue.
+- Context compaction does not corrupt tool calls, attachment references, message order or model switching.
+- When a device cannot safely allocate more context, the app gives a useful alternative instead of repeatedly failing.
+- The screenshot's 100% context-full state is reproducible in a test and the recovery action is verified.
+
+**Priority:** P0 — investigate and fix before the first public PLOIT AI release.
