@@ -110,7 +110,7 @@ export async function compactMessagesForContext<
       content:
         'Earlier conversation notes (extracts; original messages remain in chat history):\n' +
         summary,
-    } as T;
+    } as unknown as T;
     candidate = [...systemPrefix, summaryMessage, ...keptGroups.flat()];
     finalTokenCount = await formatAndCount(candidate);
     if (finalTokenCount <= targetTokens) {
