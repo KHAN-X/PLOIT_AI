@@ -392,7 +392,10 @@ jobs:
 
   # Job for iOS build
   build-ios:
-    runs-on: macos-26  # Keep CI on the same Xcode major as the release workflow
+    # macos-26 (arm64) repeatedly failed to acquire a hosted runner; use the
+    # supported Intel macOS 26 image as a capacity fallback. It carries the same
+    # Xcode major, so this still validates the intended iOS toolchain.
+    runs-on: macos-26-intel
     needs: [build-and-test, detect-changes]
     if: needs.detect-changes.outputs.translation_only != 'true'
     env:
