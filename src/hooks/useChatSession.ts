@@ -47,6 +47,7 @@ import {
   removeThinkingParts,
   visibleStepContent,
 } from '../utils/chat';
+import {compactMessagesForContext} from '../utils/contextCompaction';
 import {acquireKeepAwake} from '../utils/keepAwake';
 import {vtrace} from '../utils/voiceTrace';
 import {LLAMARN_ERROR_PATTERNS} from '../utils/llamaRnErrors';
@@ -168,10 +169,53 @@ const prepareCompletion = async ({
     maxToolTurns: DEFAULT_MAX_TURNS,
   });
 
-  const messages = assembleMessages(systemMessages, systemPromptFragments, [
+  let messages = assembleMessages(systemMessages, systemPromptFragments, [
     ...chatMessages,
     {role: 'user', content: userMessageContent},
   ]);
+
+  // Compact only the prompt sent to the local model. WatermelonDB retains the
+  // complete transcript; no user-visible messages are deleted.
+  const localContext = modelStore.context;
+  const contextLimit = modelStore.activeModelCaps.effectiveContextLength ?? 0;
+  if (localContext && contextLimit > 0) {
+    try {
+      const compaction = await compactMessagesForContext(
+        messages,
+        contextLimit,
+        async candidate => {
+          const formatted = await localContext.getFormattedChat(
+            candidate as Parameters<typeof localContext.getFormattedChat>[0],
+            undefined,
+            {
+              jinja: true,
+              tools: sessionCompletionSettings?.tools,
+              enable_thinking: (sessionCompletionSettings as CompletionParams)
+                ?.enable_thinking,
+            },
+          );
+          const tokenized = await localContext.tokenize(
+            formatted.prompt || '',
+            {media_paths: formatted.media_paths},
+          );
+          return tokenized.tokens.length;
+        },
+      );
+      if (compaction.compacted) {
+        messages = compaction.messages;
+        console.info('[chat] compacted prompt context', {
+          originalTokens: compaction.originalTokenCount,
+          finalTokens: compaction.finalTokenCount,
+          summarizedMessages: compaction.summarizedMessages,
+          contextLimit,
+        });
+      }
+    } catch (error) {
+      // Compaction is best-effort; preserve the existing prompt path if the
+      // model template/tokenizer cannot format this conversation.
+      console.warn('[chat] context compaction skipped:', error);
+    }
+  }
 
   // Reseed the read_url exfiltration allowlist for this run; the trust policy
   // (which sources count) lives in the talents module.
